@@ -1,34 +1,32 @@
-import Navbar from "@/components/Navbar";
-import Hero from "@/components/Hero";
-import About from "@/components/About";
-import Experience from "@/components/Experience";
-import Projects from "@/components/Projects";
-import Skills from "@/components/Skills";
-import Architecture from "@/components/Architecture";
-import Journey from "@/components/Journey";
-import Education from "@/components/Education";
-import Contact from "@/components/Contact";
-import Footer from "@/components/Footer";
+import CinematicIntro from "@/components/film/CinematicIntro";
+import About from "@/components/site/About";
+import ArchitectureSection from "@/components/site/ArchitectureSection";
+import Contact from "@/components/site/Contact";
+import Experience from "@/components/site/Experience";
+import Footer from "@/components/site/Footer";
+import Projects from "@/components/site/Projects";
+import SiteNav from "@/components/site/SiteNav";
+import Skills from "@/components/site/Skills";
+import { getFilmManifest } from "@/lib/film/manifest";
 
 export default function Home() {
+  const manifest = getFilmManifest();
   return (
     <>
       <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[200] focus:rounded-md focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:text-white"
+        href="#about"
+        className="sr-only z-[100] rounded-full bg-blue px-4 py-2 text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
       >
         Skip to content
       </a>
-      <Navbar />
+      <SiteNav />
       <main id="main">
-        <Hero />
+        <CinematicIntro manifest={manifest} />
         <About />
         <Experience />
         <Projects />
+        <ArchitectureSection />
         <Skills />
-        <Architecture />
-        <Journey />
-        <Education />
         <Contact />
       </main>
       <Footer />

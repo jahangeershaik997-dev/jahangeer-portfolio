@@ -1,18 +1,31 @@
-import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
+import { EMAIL, GITHUB_URL, LINKEDIN_URL, certification, profile } from "@/lib/content";
 import "./globals.css";
 
-const inter = Inter({
-  subsets: ["latin"],
+// Self-hosted variable fonts (from @fontsource-variable packages). Bundling
+// them avoids a network fetch to Google Fonts during `next build`, which is
+// what failed the earlier production deploy.
+const inter = localFont({
+  src: "../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
   variable: "--font-inter",
   display: "swap",
+  weight: "100 900",
 });
 
-const jetbrains = JetBrains_Mono({
-  subsets: ["latin"],
+const manrope = localFont({
+  src: "../node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2",
+  variable: "--font-manrope",
+  display: "swap",
+  weight: "200 800",
+});
+
+const jetbrains = localFont({
+  src: "../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2",
   variable: "--font-jetbrains",
   display: "swap",
-  weight: ["400", "500"],
+  weight: "100 800",
+  preload: false,
 });
 
 const SITE_URL = "https://jahangeershaik.is-a.dev";
@@ -29,6 +42,7 @@ export const metadata: Metadata = {
     "Dynamics 365 Developer",
     "Dynamics 365 CE",
     "Microsoft Dynamics CRM",
+    "Dataverse Developer",
     "CRM Developer Hyderabad",
     "C# Plugins",
     "Power Platform",
@@ -52,12 +66,42 @@ export const metadata: Metadata = {
   alternates: { canonical: SITE_URL },
 };
 
+export const viewport: Viewport = {
+  themeColor: "#030508",
+  colorScheme: "dark",
+};
+
+// Structured data built only from verified profile content.
+const personLd = {
+  "@context": "https://schema.org",
+  "@type": "Person",
+  name: profile.name,
+  jobTitle: profile.title,
+  url: SITE_URL,
+  email: `mailto:${EMAIL}`,
+  address: { "@type": "PostalAddress", addressLocality: "Hyderabad", addressCountry: "IN" },
+  worksFor: { "@type": "Organization", name: profile.company },
+  sameAs: [LINKEDIN_URL, GITHUB_URL],
+  hasCredential: {
+    "@type": "EducationalOccupationalCredential",
+    name: certification.name,
+    url: certification.url,
+  },
+  knowsAbout: ["Microsoft Dynamics 365 CE", "Dataverse", "Power Platform", "C#", "JavaScript", "Azure Functions", "Power Automate"],
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrains.variable}`}>
-      <body>{children}</body>
+    <html lang="en" className={`${inter.variable} ${manrope.variable} ${jetbrains.variable}`}>
+      <body>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(personLd) }}
+        />
+        {children}
+      </body>
     </html>
   );
 }
