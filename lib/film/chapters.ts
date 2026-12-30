@@ -1,6 +1,7 @@
 /**
- * The film's storyboard. Shared by every playback mode (real-time 3D, video,
- * static), so timings, captions and controls never drift apart.
+ * The film's storyboard: seven five-second chapters. Timings drive the GSAP
+ * timeline, the captions, the progress bar and the chapter buttons, so they
+ * never drift apart.
  *
  * Captions are rendered as HTML overlays, never baked into the film.
  */
@@ -25,50 +26,55 @@ export const chapters: Chapter[] = [
     index: 0,
     start: 0,
     end: 5,
-    title: "The Beginning",
-    description: "Scattered records, documents and signals.",
-    caption: "Every business starts with data.",
+    title: "Hyderabad",
+    description: "The city after dark, and one lit office.",
+    caption: "Hyderabad, India",
+    subtitle: "Shaik Jahangeer",
   },
   {
     index: 1,
     start: 5,
     end: 10,
-    title: "Connection",
-    description: "Disconnected data organises into one network.",
-    caption: "I bring it together.",
+    title: "Workspace",
+    description: "Through the window to the desk.",
+    caption: "My workspace",
+    subtitle: "Dynamics 365 development",
   },
   {
     index: 2,
     start: 10,
     end: 15,
-    title: "Dynamics 365",
-    description: "Records, pipelines, process flows and relationships.",
-    caption: "Microsoft Dynamics 365",
-    subtitle: "Turning complexity into clarity.",
+    title: "Business logic",
+    description: "Into the cube on the monitor.",
+    caption: "Business logic",
+    subtitle: "C# plugins and JavaScript",
   },
   {
     index: 3,
     start: 15,
     end: 20,
-    title: "Engineering",
-    description: "C# plugins, JavaScript and business rules.",
-    caption: "Engineering business logic.",
+    title: "CRM ecosystem",
+    description: "Customer records and the sales pipeline.",
+    caption: "Customer journeys",
+    subtitle: "From first contact to opportunity",
   },
   {
     index: 4,
     start: 20,
     end: 25,
-    title: "Integration",
-    description: "Azure Functions, Power Automate and REST APIs.",
-    caption: "Connecting systems.",
+    title: "Automation",
+    description: "Light travelling through the circuits.",
+    caption: "Automation",
+    subtitle: "Power Automate and Azure Functions",
   },
   {
     index: 5,
     start: 25,
     end: 30,
     title: "Architecture",
-    description: "Every layer working as one platform.",
-    caption: "Building scalable solutions.",
+    description: "The connected technology ecosystem.",
+    caption: "Integration",
+    subtitle: "Connecting CRM to external systems",
   },
   {
     index: 6,

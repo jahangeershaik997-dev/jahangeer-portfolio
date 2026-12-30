@@ -2,13 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { chapterAt, chapters, FILM_DURATION, formatTime } from "@/lib/film/chapters";
-import { DEFAULT_FILM_MODE, readUrlOverrides, SEEN_KEY, type FilmMode, type Quality } from "@/lib/film/config";
+import { readUrlOverrides, SEEN_KEY, type FilmMode } from "@/lib/film/config";
 import { detectCapabilities, type Capabilities } from "@/lib/film/capabilities";
-import type { FilmManifest } from "@/lib/film/manifest";
-import type { FilmEngine } from "@/lib/film/engine";
+import type { Film } from "@/lib/film/gsapFilm";
 import type { Ambient } from "@/lib/film/ambient";
 import { profile, RESUME_PATH } from "@/lib/content";
-import StaticBackdrop from "./StaticBackdrop";
+import FilmStage from "./FilmStage";
 import {
   ArrowDownIcon,
   ArrowRightIcon,
@@ -23,7 +22,7 @@ import {
   SoundOnIcon,
 } from "../site/icons";
 
-type Resolved = { mode: FilmMode; quality: Quality; caps: Capabilities | null };
+type Resolved = { mode: FilmMode; caps: Capabilities };
 
 declare global {
   interface Window {
@@ -32,7 +31,7 @@ declare global {
       seek: (t: number) => void;
       play: () => void;
       pause: () => void;
-      state: () => { mode: FilmMode; quality: Quality; time: number; playing: boolean; ready: boolean };
+      state: () => { mode: FilmMode; time: number; playing: boolean; ready: boolean };
     };
   }
 }
@@ -54,20 +53,23 @@ const safeStorage = {
   },
 };
 
-function pickVideo(manifest: FilmManifest, caps: Capabilities): string | null {
-  const v = manifest.videos;
-  const portrait = window.innerHeight > window.innerWidth;
-  if (caps.slow || caps.constrained) return v.light ?? v.mobile ?? v.laptop ?? null;
-  if (portrait && v.mobile) return v.mobile;
-  if (window.innerWidth * (window.devicePixelRatio || 1) >= 1700 && v.desktop) return v.desktop;
-  return v.laptop ?? v.desktop ?? v.mobile ?? v.light ?? null;
+/** Still-frame mode: each chapter shows its frame, with a CSS crossfade. */
+function staticFilm(stage: HTMLElement): Film {
+  const scenes = Array.from(stage.querySelectorAll<HTMLElement>("[data-scene]"));
+  scenes.forEach((s) => (s.style.transition = "opacity 0.8s ease"));
+  return {
+    render: (t) => {
+      const idx = chapterAt(t).index;
+      scenes.forEach((s, i) => (s.style.opacity = i === idx ? "1" : "0"));
+    },
+    dispose: () => scenes.forEach((s, i) => ((s.style.transition = ""), (s.style.opacity = i === 0 ? "1" : "0"))),
+  };
 }
 
-export default function CinematicIntro({ manifest }: { manifest: FilmManifest }) {
+export default function CinematicIntro() {
   const sectionRef = useRef<HTMLElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const engineRef = useRef<FilmEngine | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const engineRef = useRef<Film | null>(null);
   const ambientRef = useRef<Ambient | null>(null);
   const timeRef = useRef(0);
   const playingRef = useRef(false);
@@ -78,12 +80,13 @@ export default function CinematicIntro({ manifest }: { manifest: FilmManifest })
   const chapterRef = useRef(0);
 
   const [resolved, setResolved] = useState<Resolved | null>(null);
-  const [videoSrc, setVideoSrc] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [chapter, setChapter] = useState(0);
   const [ended, setEnded] = useState(false);
   const [sound, setSound] = useState(false);
+  /** Parallax copies mount after hydration (never in the server HTML). */
+  const [depthOn, setDepthOn] = useState(false);
 
   const mode = resolved?.mode ?? "static";
 
@@ -110,13 +113,7 @@ export default function CinematicIntro({ manifest }: { manifest: FilmManifest })
   const setPlay = useCallback((p: boolean) => {
     playingRef.current = p;
     setPlaying(p);
-    const v = videoRef.current;
-    if (v && mode === "video") {
-      if (p) v.play().catch(() => setPlay(false));
-      else v.pause();
-    }
-    engineRef.current?.resetClock();
-  }, [mode]);
+  }, []);
 
   const markSeen = useCallback(() => safeStorage.set(SEEN_KEY, "1"), []);
 
@@ -124,98 +121,69 @@ export default function CinematicIntro({ manifest }: { manifest: FilmManifest })
     (t: number) => {
       const clamped = Math.max(0, Math.min(FILM_DURATION, t));
       timeRef.current = clamped;
-      if (videoRef.current && mode === "video") videoRef.current.currentTime = clamped;
       syncUi(clamped);
       if (!playingRef.current) drawOnce();
     },
-    [drawOnce, mode, syncUi],
+    [drawOnce, syncUi],
   );
 
   // ------------------------------------------------------------ resolve mode
   useEffect(() => {
     const caps = detectCapabilities();
     const o = readUrlOverrides();
-    let m: FilmMode = o.mode ?? DEFAULT_FILM_MODE;
-    if (m === "video" && !pickVideo(manifest, caps)) m = "realtime-3d";
-    if (m === "realtime-3d" && (!caps.webgl || (caps.constrained && !o.mode))) m = "static";
-    const quality = o.quality ?? caps.quality;
-    if (m === "video") setVideoSrc(pickVideo(manifest, caps));
-    setResolved({ mode: m, quality, caps });
+    // Save-Data / 2G: still frames only (they are already on the page).
+    const m: FilmMode = o.mode ?? (caps.constrained ? "static" : "film");
+    setResolved({ mode: m, caps });
+    if (m === "film" && !caps.reducedMotion) setDepthOn(true);
 
     // First visit with motion allowed: play from the start. Returning visitors
     // and reduced-motion users land on the final frame with a Replay button.
     const seen = safeStorage.get(SEEN_KEY) === "1";
-    const autoplay = !seen && !caps.reducedMotion && m !== "static";
+    const autoplay = !seen && !caps.reducedMotion && m === "film";
     timeRef.current = autoplay ? 0 : FILM_DURATION;
     syncUi(timeRef.current);
     playingRef.current = false;
-    if (autoplay) autoPausedRef.current = true; // start as soon as the renderer is ready
-    if (!autoplay && m === "static") setReady(true);
-  }, [manifest, syncUi]);
+    autoPausedRef.current = autoplay; // start as soon as the frames are decoded
+  }, [syncUi]);
 
-  // ------------------------------------------------------------ 3D engine
+  // ------------------------------------------------------------ film
   useEffect(() => {
-    if (!resolved || resolved.mode !== "realtime-3d") return;
+    if (!resolved) return;
+    // Wait for the parallax layers to mount so the timeline can target them.
+    if (resolved.mode === "film" && !resolved.caps.reducedMotion && !depthOn) return;
     let cancelled = false;
-    let engine: FilmEngine | null = null;
-    const canvas = canvasRef.current!;
+    let film: Film | null = null;
+    const stage = stageRef.current!.querySelector<HTMLElement>("[data-film-stage]")!;
     const start = async () => {
-      try {
-        const { FilmEngine } = await import("@/lib/film/engine");
+      if (resolved.mode === "static") {
+        film = staticFilm(stage);
+      } else {
+        const { createFilm, framesReady, paintDepth } = await import("@/lib/film/gsapFilm");
         if (cancelled) return;
-        engine = await FilmEngine.create(canvas, {
-          quality: resolved.quality,
-          reducedMotion: resolved.caps?.reducedMotion ?? false,
-          onContextLost: () => setResolved((r) => (r ? { ...r, mode: "static" } : r)),
-        });
-        if (cancelled) {
-          engine.dispose();
-          return;
-        }
-        engineRef.current = engine;
-        const rect = canvas.getBoundingClientRect();
-        engine.resize(rect.width, rect.height);
-        engine.render(timeRef.current);
-        setReady(true);
-        if (autoPausedRef.current) {
-          autoPausedRef.current = false;
-          if (visibleRef.current && document.visibilityState === "visible") setPlay(true);
-          else autoPausedRef.current = true;
-        }
-      } catch (err) {
-        console.warn("[film] 3D unavailable, using static mode", err);
-        if (!cancelled) setResolved((r) => (r ? { ...r, mode: "static" } : r));
+        // Show the right still immediately (return visits land on frame 07)…
+        film = createFilm(stage, { reduced: resolved.caps.reducedMotion, lite: resolved.caps.lite });
+        film.render(timeRef.current);
+        // …and only start moving once every frame is decoded.
+        await framesReady(stage);
+        if (cancelled) return;
+        paintDepth(stage);
+      }
+      engineRef.current = film;
+      film.render(timeRef.current);
+      setReady(true);
+      if (autoPausedRef.current) {
+        autoPausedRef.current = false;
+        if (visibleRef.current && document.visibilityState === "visible") setPlay(true);
+        else autoPausedRef.current = true;
       }
     };
-    // Let the page paint and become interactive before building the scene.
-    const idle = (cb: () => void) => {
-      const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
-      if (w.requestIdleCallback) w.requestIdleCallback(cb, { timeout: 900 });
-      else setTimeout(cb, 200);
-    };
-    idle(() => void start());
-    const ro = new ResizeObserver(([e]) => {
-      engineRef.current?.resize(e.contentRect.width, e.contentRect.height);
-      if (!playingRef.current) drawOnce();
-    });
-    ro.observe(canvas);
+    void start();
     return () => {
       cancelled = true;
-      ro.disconnect();
       engineRef.current = null;
-      engine?.dispose();
+      film?.dispose();
     };
-  }, [resolved, setPlay, drawOnce]);
-
-  // static mode that should autoplay: captions advance over the poster
-  useEffect(() => {
-    if (resolved?.mode === "static" && autoPausedRef.current) {
-      autoPausedRef.current = false;
-      setReady(true);
-      setPlay(true);
-    }
-    if (resolved?.mode === "static") setReady(true);
-  }, [resolved, setPlay]);
+  }, [resolved, depthOn, setPlay]);
 
   // ------------------------------------------------------------ clock
   useEffect(() => {
@@ -225,8 +193,7 @@ export default function CinematicIntro({ manifest }: { manifest: FilmManifest })
     const tick = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (mode === "video" && videoRef.current) timeRef.current = videoRef.current.currentTime;
-      else timeRef.current = Math.min(FILM_DURATION, timeRef.current + dt);
+      timeRef.current = Math.min(FILM_DURATION, timeRef.current + dt);
       engineRef.current?.render(timeRef.current);
       syncUi(timeRef.current);
       if (timeRef.current >= FILM_DURATION) {
@@ -238,7 +205,7 @@ export default function CinematicIntro({ manifest }: { manifest: FilmManifest })
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, mode, syncUi, setPlay, markSeen]);
+  }, [playing, syncUi, setPlay, markSeen]);
 
   // ------------------------------------------------------------ pause when hidden / offscreen
   useEffect(() => {
@@ -309,10 +276,6 @@ export default function CinematicIntro({ manifest }: { manifest: FilmManifest })
   const toggleSound = useCallback(async () => {
     const on = !sound;
     setSound(on);
-    if (mode === "video") {
-      if (videoRef.current) videoRef.current.muted = !on;
-      return;
-    }
     if (on) {
       if (!ambientRef.current) {
         const { Ambient } = await import("@/lib/film/ambient");
@@ -320,13 +283,13 @@ export default function CinematicIntro({ manifest }: { manifest: FilmManifest })
       }
       await ambientRef.current.start();
     } else ambientRef.current?.stop();
-  }, [mode, sound]);
+  }, [sound]);
 
   useEffect(() => () => ambientRef.current?.dispose(), []);
   useEffect(() => {
     if (!playing) ambientRef.current?.stop();
-    else if (sound && mode !== "video") void ambientRef.current?.start();
-  }, [playing, sound, mode]);
+    else if (sound) void ambientRef.current?.start();
+  }, [playing, sound]);
 
   // keyboard: only while the intro is on screen, never inside form fields
   useEffect(() => {
@@ -360,29 +323,12 @@ export default function CinematicIntro({ manifest }: { manifest: FilmManifest })
       pause: () => setPlay(false),
       state: () => ({
         mode,
-        quality: resolved?.quality ?? "low",
         time: timeRef.current,
         playing: playingRef.current,
         ready,
       }),
     };
-  }, [seek, setPlay, mode, resolved, ready]);
-
-  // video element events
-  const onVideoError = useCallback(() => {
-    setVideoSrc(null);
-    setResolved((r) => (r ? { ...r, mode: r.caps?.webgl ? "realtime-3d" : "static" } : r));
-  }, []);
-  const onVideoReady = useCallback(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    v.currentTime = timeRef.current;
-    setReady(true);
-    if (autoPausedRef.current && visibleRef.current) {
-      autoPausedRef.current = false;
-      setPlay(true);
-    }
-  }, [setPlay]);
+  }, [seek, setPlay, mode, ready]);
 
   // ------------------------------------------------------------ render
   const cur = chapters[chapter];
@@ -399,52 +345,33 @@ export default function CinematicIntro({ manifest }: { manifest: FilmManifest })
       data-film-mode={mode}
       data-film-ready={ready ? "true" : "false"}
     >
-      {/* layer 1: instant poster (also static mode and fallback) */}
-      <StaticBackdrop poster={manifest.poster} />
-
-      {/* layer 2: the film */}
-      {mode === "realtime-3d" && (
-        <canvas
-          ref={canvasRef}
-          aria-hidden="true"
-          className={`absolute inset-0 h-full w-full transition-opacity duration-[1200ms] ${ready ? "opacity-100" : "opacity-0"}`}
-        />
-      )}
-      {mode === "video" && videoSrc && (
-        <video
-          ref={videoRef}
-          aria-hidden="true"
-          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${ready ? "opacity-100" : "opacity-0"}`}
-          src={videoSrc}
-          poster={manifest.poster ?? undefined}
-          muted={!sound}
-          playsInline
-          preload="auto"
-          onLoadedData={onVideoReady}
-          onError={onVideoError}
-          onEnded={() => {
-            markSeen();
-            setPlay(false);
-          }}
-        />
-      )}
+      {/* the film: seven frames animated by lib/film/gsapFilm.ts */}
+      <div ref={stageRef} className="absolute inset-0">
+        <FilmStage depth={depthOn} />
+      </div>
 
       {/* layer 3: grading */}
       <div aria-hidden="true" className="vignette pointer-events-none absolute inset-0" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-void via-void/70 to-transparent" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-void/80 to-transparent" />
 
-      {/* captions */}
-      {/* Captions sit in the lower third so the 3D subject stays readable. */}
+      {/* captions: lower third, words rise in sequence */}
       <div className="pointer-events-none absolute inset-x-0 bottom-[clamp(11rem,25vh,15rem)] flex justify-center px-4 lg:bottom-[clamp(8.5rem,21vh,13rem)]">
         {!identity && cur.caption && (
           <div key={cur.index} className="caption-in relative max-w-4xl text-center" aria-live="polite">
             <span aria-hidden="true" className="absolute -inset-x-16 -inset-y-10 -z-10 bg-[radial-gradient(closest-side,rgba(3,5,8,0.72),transparent)]" />
-            <p className="font-display text-[clamp(1.9rem,5vw,4.4rem)] leading-[1.04] font-semibold tracking-[-0.035em] text-balance text-text [text-shadow:0_4px_40px_rgba(3,5,8,0.85)]">
-              {cur.caption}
+            <p className="font-display text-[clamp(2rem,5.2vw,4.6rem)] leading-[1.04] font-semibold tracking-[-0.035em] text-balance text-text [text-shadow:0_4px_40px_rgba(3,5,8,0.85)]">
+              {cur.caption.split(" ").map((w, i) => (
+                <span key={i} className="title-letter" style={{ animationDelay: `${0.08 * i}s` }}>
+                  {w}&nbsp;
+                </span>
+              ))}
             </p>
             {cur.subtitle && (
-              <p className="mt-4 text-[clamp(1rem,1.8vw,1.35rem)] font-medium text-dim [text-shadow:0_2px_20px_rgba(3,5,8,0.9)]">
+              <p
+                className="title-letter mt-4 text-[clamp(1rem,1.8vw,1.35rem)] font-medium tracking-wide text-[#f3d7a6] [text-shadow:0_2px_20px_rgba(3,5,8,0.9)]"
+                style={{ animationDelay: "0.35s" }}
+              >
                 {cur.subtitle}
               </p>
             )}
@@ -459,15 +386,30 @@ export default function CinematicIntro({ manifest }: { manifest: FilmManifest })
           className="caption-in pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(3,5,8,0.55),rgba(3,5,8,0.2)_60%,transparent)] lg:bg-[linear-gradient(90deg,rgba(3,5,8,0.82),rgba(3,5,8,0.45)_42%,transparent_68%)]"
         />
       )}
-      <div className={`absolute inset-0 flex items-center ${identity ? "" : "pointer-events-none"}`}>
+      <div
+        className={`absolute inset-0 flex items-center [@media(orientation:portrait)_and_(max-aspect-ratio:0.85)]:items-end [@media(orientation:portrait)_and_(max-aspect-ratio:0.85)]:pb-56 ${identity ? "" : "pointer-events-none"}`}
+      >
         <div className="w-full px-5 sm:px-8 lg:px-[max(2.5rem,7vw)]">
           <div className={identity ? "caption-in max-w-3xl" : "sr-only"}>
             <p className="kicker text-cyan">
               <span aria-hidden="true" className="h-px w-8 bg-cyan" />
               Portfolio
             </p>
-            <h1 className="font-display mt-5 text-[clamp(2.6rem,8vw,6.5rem)] leading-[0.95] font-semibold tracking-[-0.04em] text-text">
-              Shaik Jahangeer
+            <h1 className="font-display mt-5 text-[clamp(2.5rem,7vw,6rem)] leading-[0.95] font-semibold tracking-[-0.04em] text-text">
+              {identity ? (
+                <>
+                  <span className="sr-only">Shaik Jahangeer</span>
+                  <span aria-hidden="true">
+                    {"Shaik Jahangeer".split("").map((ch, i) => (
+                      <span key={i} className="title-letter" style={{ animationDelay: `${0.1 + i * 0.035}s` }}>
+                        {ch === " " ? "\u00a0" : ch}
+                      </span>
+                    ))}
+                  </span>
+                </>
+              ) : (
+                "Shaik Jahangeer"
+              )}
             </h1>
             <p className="mt-5 text-[clamp(1.05rem,2vw,1.5rem)] font-medium text-text/90">{profile.title}</p>
             <p className="mt-2 font-mono text-sm tracking-wide text-dim">7+ Years of Enterprise CRM Experience</p>
@@ -500,11 +442,11 @@ export default function CinematicIntro({ manifest }: { manifest: FilmManifest })
       {/* top bar */}
       <div className="absolute inset-x-0 top-0 z-10">
         <div className="flex items-center justify-between gap-3 px-4 pt-4 sm:px-6 sm:pt-5 lg:px-10">
-          <a href="#home" className="flex items-center gap-3 no-underline" aria-label="Shaik Jahangeer, home">
+          <a href="#home" className="flex items-center gap-3 no-underline">
             <span className="font-display grid h-10 w-10 place-items-center rounded-full border border-hairline-strong text-[0.8rem] font-bold tracking-tight text-text">
               SJ
             </span>
-            <span className="hidden leading-tight md:block">
+            <span className="sr-only leading-tight md:not-sr-only md:block">
               <span className="block text-sm font-semibold text-text">Shaik Jahangeer</span>
               <span className="block text-xs text-dim">Senior Dynamics 365 CE/CRM Developer</span>
             </span>

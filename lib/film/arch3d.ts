@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { ArchLayer } from "@/lib/content";
-import { labelTexture, readFonts } from "./textures";
+import { labelTexture, readFonts } from "./arch-labels";
 
 /**
  * Interactive architecture stack for section 05. Eight layers; hovering or
