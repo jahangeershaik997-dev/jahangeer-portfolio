@@ -318,3 +318,135 @@ const NUMBER_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Sev
 
 /** Capitalised word for the number of projects (e.g. "Six"), so counts never go stale. */
 export const projectCountWord = NUMBER_WORDS[projects.length] ?? String(projects.length);
+
+// ---------------------------------------------------------------------------
+// Cinematic redesign: content moved here from the previous section components
+// (About pillars/facts, architecture principles) so every section reads from
+// one verified source.
+
+export const aboutPillars = [
+  {
+    title: "Enterprise CRM engineering",
+    body: "Customization and configuration of Dynamics 365 CE at enterprise scale: entities, forms, Business Process Flows, custom status and stage transitions, security roles and solution management.",
+  },
+  {
+    title: "Server and client logic",
+    body: "Synchronous and asynchronous C#.NET plugins, workflows, Business Rules and JavaScript form logic, built with SOLID principles and unit and integration testing.",
+  },
+  {
+    title: "Integration and cloud",
+    body: "WebAPI, OData and system integrations, extended with Azure Functions and Power Automate for automation across cloud and on-premise environments.",
+  },
+  {
+    title: "Delivery and DevOps",
+    body: "Azure DevOps CI/CD with Power Platform Build Tools and Git, plus production support, troubleshooting, deployment and developer mentoring in Agile/Scrum teams.",
+  },
+];
+
+export const aboutFacts = [
+  { label: "Experience", value: "7+ years" },
+  { label: "Focus", value: "Dynamics CRM / D365" },
+  { label: "Platforms", value: "CRM 2013 → D365 Online" },
+  { label: "Environments", value: "Cloud & On-premise" },
+];
+
+export type ArchLayer = {
+  id: string;
+  name: string;
+  role: string;
+  detail: string;
+  tech: string[];
+  /** Layers this one exchanges data with directly. */
+  links: string[];
+};
+
+/** The solution stack, top to bottom. Describes how the pieces relate. */
+export const archLayers: ArchLayer[] = [
+  {
+    id: "users",
+    name: "Business Users",
+    role: "People",
+    detail: "Sales and service teams working in model-driven apps, Outlook and portals.",
+    tech: ["Model-driven apps", "Outlook", "Power Pages"],
+    links: ["d365"],
+  },
+  {
+    id: "d365",
+    name: "Dynamics 365 CE",
+    role: "Application",
+    detail: "The CRM application: forms, views, dashboards, business process flows and security roles, packaged and moved between environments as solutions.",
+    tech: ["Sales", "Customer Service", "BPF", "Solutions"],
+    links: ["users", "client", "dataverse"],
+  },
+  {
+    id: "dataverse",
+    name: "Dataverse",
+    role: "Data platform",
+    detail: "Tables and relationships, business units, teams and field-level security, and the event pipeline every create, update and delete passes through.",
+    tech: ["Tables", "Relationships", "Business units", "Field-level security"],
+    links: ["d365", "server", "api"],
+  },
+  {
+    id: "client",
+    name: "JavaScript and Business Rules",
+    role: "Client-side logic",
+    detail: "Runs on the form: field validation, show and hide, defaults and Xrm.WebApi calls, with business rules for no-code validation.",
+    tech: ["Web resources", "Form events", "Xrm.WebApi", "Business rules"],
+    links: ["d365", "api"],
+  },
+  {
+    id: "server",
+    name: "C# Plugins and Workflows",
+    role: "Server-side logic",
+    detail: "Registered on Dataverse messages (pre- and post-operation, synchronous or asynchronous) so rules hold whichever app or integration writes the data.",
+    tech: ["Dataverse SDK", "Plugin Registration Tool", "Custom workflow activities"],
+    links: ["dataverse", "cloud"],
+  },
+  {
+    id: "api",
+    name: "Web API and OData",
+    role: "Service layer",
+    detail: "The Dataverse REST endpoint: OData queries, FetchXML and batch operations, used by JavaScript, integrations and Azure Functions.",
+    tech: ["Web API", "OData", "FetchXML"],
+    links: ["client", "dataverse", "cloud"],
+  },
+  {
+    id: "cloud",
+    name: "Azure Functions and Power Automate",
+    role: "Cloud automation",
+    detail: "Power Automate flows on Dataverse triggers, and Azure Functions with Service Bus for heavier processing and messaging between systems.",
+    tech: ["Azure Functions", "Power Automate", "Azure Service Bus", "Logic Apps"],
+    links: ["server", "api", "external"],
+  },
+  {
+    id: "external",
+    name: "External Systems and SQL Server",
+    role: "Outside CRM",
+    detail: "Line-of-business systems, REST APIs and SQL Server for stored procedures, reporting (SSRS) and on-premise data.",
+    tech: ["REST APIs", "SQL Server", "SSRS"],
+    links: ["cloud"],
+  },
+];
+
+/** Example request paths through the stack, for the interactive diagram. */
+export const archFlows = [
+  { id: "save", name: "A user saves a record", path: ["users", "d365", "client", "dataverse", "server"] },
+  { id: "inbound", name: "An external system sends data", path: ["external", "cloud", "api", "dataverse", "server"] },
+  { id: "outbound", name: "A change notifies other systems", path: ["dataverse", "server", "cloud", "external"] },
+];
+
+export const architecturePrinciples = [
+  { title: "Client-side first where it belongs", body: "Forms, Business Rules, JavaScript and Business Process Flows guide users and validate early, keeping server logic focused." },
+  { title: "Plugins and workflows for rules that must hold", body: "Synchronous and asynchronous C#.NET plugins and workflows enforce business logic on the server, with exception handling and unit tests." },
+  { title: "Integrate through the platform APIs", body: "WebAPI, OData and FetchXML expose CRM data cleanly to other systems and to Azure Functions and Power Automate for orchestration." },
+  { title: "Ship with solutions and pipelines", body: "Solution management, Azure DevOps, Power Platform Build Tools and Git-based CI/CD move changes between environments predictably." },
+];
+
+export const navSections = [
+  { label: "About", href: "#about" },
+  { label: "Experience", href: "#experience" },
+  { label: "Projects", href: "#projects" },
+  { label: "Architecture", href: "#architecture" },
+  { label: "Skills", href: "#skills" },
+  { label: "Contact", href: "#contact" },
+];

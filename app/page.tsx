@@ -1,34 +1,39 @@
-import Navbar from "@/components/Navbar";
-import Hero from "@/components/Hero";
-import About from "@/components/About";
-import Experience from "@/components/Experience";
-import Projects from "@/components/Projects";
-import Skills from "@/components/Skills";
-import Architecture from "@/components/Architecture";
-import Journey from "@/components/Journey";
-import Education from "@/components/Education";
-import Contact from "@/components/Contact";
-import Footer from "@/components/Footer";
+import { preload } from "react-dom";
+import CinematicIntro from "@/components/film/CinematicIntro";
+import About from "@/components/site/About";
+import ArchitectureSection from "@/components/site/ArchitectureSection";
+import Contact from "@/components/site/Contact";
+import Experience from "@/components/site/Experience";
+import Footer from "@/components/site/Footer";
+import Projects from "@/components/site/Projects";
+import SiteNav from "@/components/site/SiteNav";
+import Skills from "@/components/site/Skills";
 
 export default function Home() {
+  // Frame 01 is the first paint and the LCP image: fetch it before the CSS settles.
+  preload("/film/frame-01-1672.avif", {
+    as: "image",
+    type: "image/avif",
+    fetchPriority: "high",
+    imageSrcSet: "/film/frame-01-960.avif 960w, /film/frame-01-1672.avif 1672w",
+    imageSizes: "max(100vw, 178vh)",
+  });
   return (
     <>
       <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[200] focus:rounded-md focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:text-white"
+        href="#about"
+        className="sr-only z-[100] rounded-full bg-blue px-4 py-2 text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
       >
         Skip to content
       </a>
-      <Navbar />
+      <SiteNav />
       <main id="main">
-        <Hero />
+        <CinematicIntro />
         <About />
         <Experience />
         <Projects />
+        <ArchitectureSection />
         <Skills />
-        <Architecture />
-        <Journey />
-        <Education />
         <Contact />
       </main>
       <Footer />
